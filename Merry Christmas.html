@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merry Christmas</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Dancing+Script:wght@700&display=swap&subset=vietnamese" rel="stylesheet">
+<style>
+/* VOICE: ấm, lung linh, bất ngờ — một chương trình nhỏ viết riêng tặng bạn
+   IDEA: màn hình terminal đêm Noel: hộp quà ký tự nổ tung, cây thông 3D tự xoáy thành hình
+   PICTURE: hộp quà ASCII xoay có sao bay quanh; sau đó cây ASCII xoay, kim tuyến, đèn sóng, pháo hoa
+   COLOUR and TYPE: nền gần đen, xanh thông, vàng kim, đỏ; JetBrains Mono + Dancing Script cho lời mời
+   LAYOUT: vật thể ở giữa phía trên, chữ và nút mở ở dưới; lời chúc gõ dần dưới gốc cây */
+:root{color-scheme:dark;--bg:#04070a;--ink:#e9efe9;--dim:#6f8178;--gold:#ffd36b;--red:#ff4d5e;--green:#5fd58a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:15px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 40%,transparent 55%,#000b)}
+#note{position:fixed;left:50%;transform:translate(-50%,16px);width:min(620px,92vw);bottom:0;overflow:auto;scrollbar-width:none;padding:0 4px 22px;opacity:0;transition:opacity .9s,transform .9s;z-index:2;-webkit-mask:linear-gradient(#000 calc(100% - 18px),transparent)}
+#note::-webkit-scrollbar{display:none}
+#note.side{left:auto;bottom:auto;top:50%!important;transform:translate(0,calc(-50% + 16px));padding:0}
+#note.side.show{transform:translate(0,-50%)}
+#note.side p{font-size:16px}
+#note.show{opacity:1;transform:translate(-50%,0)}
+#note .to{color:var(--gold);margin:0 0 4px}
+#note p{margin:0;white-space:pre-line}
+#note .from{color:var(--red);text-align:right;margin-top:8px;opacity:0;transition:opacity 1s}
+#note .from.show{opacity:1}
+.cur{display:inline-block;width:.55em;height:1.05em;background:var(--green);vertical-align:-2px;animation:bl 1s steps(1) infinite}
+.bar{position:fixed;top:10px;right:10px;display:flex;gap:8px;z-index:3;opacity:0;transition:opacity .8s}
+.bar.show{opacity:1}
+.bar button{font:inherit;font-size:13px;min-height:44px;padding:0 14px;background:#0b1410cc;color:var(--ink);border:1px solid #2a3d33;border-radius:8px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#tip{position:fixed;left:0;right:0;bottom:8px;text-align:center;font-size:11px;color:var(--dim);z-index:1;pointer-events:none;opacity:0;transition:opacity 1s}
+#tip.show{opacity:.8}
+/* gợi ý chạm hộp quà */
+#hint{position:fixed;left:0;right:0;text-align:center;z-index:5;pointer-events:none;transition:opacity .4s;color:#e9cf8a;font-size:13px}
+#hint.gone{opacity:0}
+#hint b{display:block;font-size:12px;color:#ffd36b;animation:up 1.4s ease-in-out infinite}
+#hint i{font-style:normal;font:700 clamp(26px,5vw,34px)/1.2 "Dancing Script",cursive;color:#ffe2a0;display:block;margin-top:6px;text-shadow:0 0 16px #ffc84a55}
+#kb{position:fixed;left:50%;top:12px;transform:translate(-50%,-200%);z-index:7;font:inherit;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #ffd36b;background:#120c04;color:#ffe6a6}
+#kb:focus{transform:translate(-50%,0)}
+@keyframes up{50%{transform:translateY(-5px);opacity:.6}}
+#flash{position:fixed;inset:0;background:#fff8e6;opacity:0;pointer-events:none;z-index:6}
+#flash.go{animation:flash 1.1s ease-out}
+@keyframes flash{0%{opacity:0}12%{opacity:.95}100%{opacity:0}}
+@keyframes bl{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#hint b{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Thiệp Giáng Sinh động bằng ký tự ASCII"></canvas>
+<div id="tip">kéo để xoay cây · chạm để bắn pháo hoa</div>
+<div class="bar" id="bar"><button id="music" aria-pressed="false">♪ nhạc</button><button id="replay">↻ xem lại</button></div>
+<div id="note" aria-live="polite"><p class="to" id="to"></p><p id="msg"></p><p class="from" id="from"></p></div>
+<div id="hint"><b>▲</b>chạm vào hộp quà<i>Có quà cho bạn nè!</i></div>
+<button id="kb">Mở quà</button>
+<div id="flash"></div>
+
+<script>
+{
+/* ====== SỬA LỜI CHÚC Ở ĐÂY ====== */
+const TO = "Gửi bạn thân mến,";
+const MSG = "Giáng sinh lại về rồi! Chúc bạn một mùa Noel thật ấm áp bên những người thương, nhiều tiếng cười, nhiều quà và thật nhiều may mắn.\nCảm ơn bạn đã luôn ở bên mình suốt năm qua. Năm mới khỏe mạnh, vui vẻ và đạt được mọi điều bạn mong ước nhé!";
+const FROM = "— Thân thương, mình";
+const TITLE = "MERRY CHRISTMAS 2026";
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = s => document.querySelector(s);
+const cv = $('#c'), g = cv.getContext('2d');
+const TAU = Math.PI * 2, rnd = Math.random;
+const RAMP = '.:-=+*#%@';
+const pal = (h, s, l0, l1) => Array.from({length: 9}, (_, i) => `hsl(${h} ${s}% ${l0 + (l1 - l0) * i / 8}%)`);
+const P = {green: pal(135, 62, 16, 52), dark: pal(140, 50, 7, 18), white: pal(200, 15, 40, 97), gold: pal(45, 95, 30, 70),
+  red: pal(355, 85, 25, 62), silver: pal(210, 12, 45, 92), brown: pal(25, 45, 16, 40), blue: pal(215, 80, 32, 66)};
+const LIGHTC = ['#ffe3a0', '#ffe3a0', '#ffe3a0', '#ffe3a0', '#ff6b7a', '#7ab8ff', '#8dff9e', '#ff9ae0'];
+const FWC = ['#ff4d5e', '#ffd36b', '#7ab8ff', '#8dff9e', '#ff9ae0', '#ffffff', '#ffa94d'];
+const eOut = x => 1 - (1 - Math.min(Math.max(x, 0), 1)) ** 3;
+const eBack = x => { x = Math.min(Math.max(x, 0), 1); const c = 1.70158; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+const def = o => Object.assign({nx: 0, nz: -1, flat: 0, pop: 0, dx: 0, dy: 0, dz: 0}, o);
+
+/* ================= HỘP QUÀ MỞ ĐẦU ================= */
+const fib = n => Array.from({length: n}, (_, i) => { const y = 1 - 2 * (i + .5) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+const gift = [];
+{
+  const w = .9, h = .62, d = .9, st = .028, L = .05, lh = .15, RW = .065, E = 1e-6;
+  const BODY = pal(352, 78, 18, 54), LID = pal(355, 85, 26, 64), RIB = pal(44, 100, 36, 80);
+  const push = o => gift.push(def(o));
+  const near = (v, V) => Math.abs(Math.abs(v) - V) < st * .6;
+  for (let y = 0; y <= h + E; y += st) {
+    for (let x = -w / 2; x <= w / 2 + E; x += st) for (const sg of [-1, 1]) push({x, y, z: sg * d / 2, nz: sg, pal: Math.abs(x) < RW ? RIB : BODY, e: near(x, w / 2) || y < st * .6});
+    for (let z = -d / 2; z <= d / 2 + E; z += st) for (const sg of [-1, 1]) push({x: sg * w / 2, y, z, nx: sg, nz: 0, pal: Math.abs(z) < RW ? RIB : BODY, e: near(z, d / 2) || y < st * .6});
+  }
+  const lw = w / 2 + L, ld = d / 2 + L, top = h + lh;
+  for (let x = -lw; x <= lw + E; x += st) for (let z = -ld; z <= ld + E; z += st)
+    push({x, y: top, z, lid: 1, top: 1, pal: Math.abs(x) < RW || Math.abs(z) < RW ? RIB : LID, e: near(x, lw) || near(z, ld)});
+  for (let y = h; y <= top + E; y += st) {
+    for (let x = -lw; x <= lw + E; x += st) for (const sg of [-1, 1]) push({x, y, z: sg * ld, nz: sg, lid: 1, pal: Math.abs(x) < RW ? RIB : LID, e: near(x, lw) || Math.abs(y - top) < st * .6 || Math.abs(y - h) < st * .6});
+    for (let z = -ld; z <= ld + E; z += st) for (const sg of [-1, 1]) push({x: sg * lw, y, z, nx: sg, nz: 0, lid: 1, pal: Math.abs(z) < RW ? RIB : LID, e: near(z, ld) || Math.abs(y - top) < st * .6 || Math.abs(y - h) < st * .6});
+  }
+  // nơ: hai vòng lớn + nút thắt + hai đuôi
+  for (const sg of [-1, 1]) for (let t = 0; t < TAU; t += .07) for (const oz of [-.045, -.022, 0, .022, .045])
+    push({x: sg * (.17 + .16 * Math.cos(t)), y: top + .13 + .12 * Math.sin(t), z: oz, nx: Math.cos(t) * sg * .6, nz: -.8, lid: 1, pal: RIB});
+  for (const [fx, fy, fz] of fib(60)) push({x: fx * .06, y: top + .05 + fy * .06, z: fz * .06, nx: fx, nz: fz, lid: 1, pal: RIB, e: 1});
+  for (const sg of [-1, 1]) for (let u = 0; u < 1; u += .04) for (const oz of [-.03, 0, .03])
+    push({x: sg * (.04 + .22 * u), y: top + .01, z: oz - .05 - .25 * u, nz: -1, top: 1, lid: 1, pal: RIB});
+  gift.forEach(p => { p.k = rnd(); });
+}
+
+/* ================= CÂY THÔNG ================= */
+const pts = [], lights = [];
+const Y0 = 0.3, Y1 = 2.0;
+const env = u => { const base = 0.8 * (1 - u) + 0.03, fr = (u * 7) % 1; return base * (1 - 0.22 * fr); };
+const add = o => pts.push(def(o));
+for (let i = 0; i < 380; i++) { const r = Math.sqrt(rnd()) * 1.25, a = rnd() * TAU; add({x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r, pal: P.silver, t0: r * 0.3, flat: rnd() < .85 ? 1 : 2}); }
+for (let i = 0; i < 350; i++) { const a = rnd() * TAU; add({x: Math.cos(a) * .09, y: rnd() * .38, z: Math.sin(a) * .09, nx: Math.cos(a), nz: Math.sin(a), pal: P.brown, t0: .2 + rnd() * .3}); }
+for (let i = 0; i < 7000; i++) {
+  const u = 1 - Math.sqrt(rnd()), y = Y0 + (Y1 - Y0) * u, R = env(u), a = rnd() * TAU, fr = (u * 7) % 1;
+  const shell = i < 5600, r = shell ? R * (0.82 + 0.18 * rnd()) : R * 0.68 * rnd();
+  const snow = shell && ((fr < 0.08 && rnd() < 0.35) || rnd() < 0.03);
+  add({a, r, y: y - (r / R) * 0.05, fly: 1, sp: rnd() * 2, dy0: (rnd() - .3) * 1.8, nx: Math.cos(a), nz: Math.sin(a),
+    pal: shell ? (snow ? P.white : P.green) : P.dark, t0: 0.3 + 4.8 * u + 0.35 * rnd(), j: rnd() < .3 ? -1 : 0});
+}
+for (let i = 0; i < 2600; i++) {
+  const u = i / 2600, ag = TAU * 3.6 * u, yy = Y0 + 0.12 + (Y1 - Y0 - 0.4) * u, R = env((yy - Y0) / (Y1 - Y0)) + 0.035;
+  add({x: Math.cos(ag) * R, y: yy - 0.06 * Math.abs(Math.sin(ag * 2.5)), z: Math.sin(ag) * R, nx: Math.cos(ag), nz: Math.sin(ag), pal: P.gold, t0: 6.2 + 2.6 * u, comet: 1});
+}
+const S50 = fib(50);
+for (let k = 0; k < 34; k++) {
+  const u = 0.05 + 0.85 * (k + rnd()) / 34, y = Y0 + (Y1 - Y0) * u, a = k * 2.39996, R = env(u) + 0.02, rad = 0.045 + 0.025 * (1 - u);
+  const c = rnd() < .6 ? P.red : rnd() < .5 ? P.gold : P.silver;
+  for (const [sx, sy, sz] of S50) add({x: Math.cos(a) * R, y, z: Math.sin(a) * R, dx: sx * rad, dy: sy * rad, dz: sz * rad, nx: sx, nz: sz, pal: c, t0: 8.9 + k * 0.045, pop: 1});
+}
+for (let k = 0; k < 170; k++) {
+  const u = 0.03 + 0.92 * rnd(), a = rnd() * TAU, R = env(u) + 0.04;
+  lights.push({x: Math.cos(a) * R, y: Y0 + (Y1 - Y0) * u, z: Math.sin(a) * R, c: LIGHTC[rnd() * LIGHTC.length | 0], ph: rnd() * TAU, sp: 2 + rnd() * 4, t0: 9.8 + u * 1.4});
+}
+[[0.2, 1.0, .30, .24, .28, .4, P.red, P.gold], [1.4, 1.08, .24, .30, .24, 1, P.white, P.red], [2.5, 1.0, .34, .20, .26, .2, P.blue, P.gold],
+ [3.7, 1.06, .26, .22, .26, .8, P.red, P.white], [4.9, 1.02, .30, .26, .24, .3, P.gold, P.red]].forEach(([ang, dist, w, h, d, rot, body, rib], gi) => {
+  const cx = Math.cos(ang) * dist, cz = Math.sin(ang) * dist, cr = Math.cos(rot), sr = Math.sin(rot), st = 0.022, t0 = 11 + gi * 0.2;
+  const put = (lx, ly, lz, nlx, nlz) => {
+    const isRib = Math.abs(lx) < 0.025 || Math.abs(lz) < 0.025;
+    add({x: cx, y: 0, z: cz, dx: lx * cr - lz * sr, dy: ly, dz: lx * sr + lz * cr, nx: nlx * cr - nlz * sr, nz: nlx * sr + nlz * cr, pal: isRib ? rib : body, t0, pop: 1});
+  };
+  for (let lx = -w / 2; lx <= w / 2; lx += st) for (let lz = -d / 2; lz <= d / 2; lz += st) put(lx, h, lz, 0, 0);
+  for (let ly = 0; ly <= h; ly += st) {
+    for (let lx = -w / 2; lx <= w / 2; lx += st) { put(lx, ly, -d / 2, 0, -1); put(lx, ly, d / 2, 0, 1); }
+    for (let lz = -d / 2; lz <= d / 2; lz += st) { put(-w / 2, ly, lz, -1, 0); put(w / 2, ly, lz, 1, 0); }
+  }
+  for (let a = 0; a < TAU; a += 0.25) for (const s of [-1, 1])
+    add({x: cx, y: 0, z: cz, dx: (s * 0.04 + 0.035 * Math.cos(a)) * cr, dy: h + 0.04 + 0.035 * Math.sin(a), dz: (s * 0.04 + 0.035 * Math.cos(a)) * sr, pal: rib, t0: t0 + .15, pop: 1});
+});
+
+/* ================= LƯỚI KÝ TỰ & BỐ CỤC ================= */
+let W, H, dpr, cw, ch, cols, rows, S0, baseY, treeX, side, zbuf, cchr, ccol, flakes = [];
+const view = {S: 1, cx: 0, cy: 0, yc: 1};
+const resize = () => {
+  dpr = Math.min(devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ch = Math.max(9, Math.min(15, Math.round(H / 66))); cw = ch * 0.6;
+  cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
+  zbuf = new Float32Array(cols * rows); cchr = new Array(cols * rows); ccol = new Array(cols * rows);
+  side = W >= 860 && W > H * 1.05;
+  if (side) { S0 = Math.min(H * 0.6 / 2.3, W * 0.52 / 2.8); treeX = W * 0.36; baseY = H * 0.07 + 2.3 * S0; }
+  else { S0 = Math.min(H * 0.45 / 2.3, W * 0.95 / 2.8); treeX = W / 2; baseY = Math.max(H * 0.05, 66) + 2.3 * S0; }
+  g.font = `${ch}px "JetBrains Mono", ui-monospace, Menlo, monospace`; g.textBaseline = 'top';
+  const nt = $('#note'); nt.classList.toggle('side', side);
+  if (side) { nt.style.left = (W * 0.6) + 'px'; nt.style.width = Math.min(460, W * 0.34) + 'px'; nt.style.maxHeight = (H * 0.8) + 'px'; }
+  else { nt.style.left = ''; nt.style.width = ''; nt.style.maxHeight = ''; nt.style.top = (baseY + 0.62 * S0 + ch * 2.2) + 'px'; }
+  flakes = Array.from({length: Math.min(260, Math.round(W * H / 6000))}, () => ({x: rnd() * W, y: rnd() * H, v: 12 + rnd() * 30, d: rnd() * TAU, k: rnd() < .7 ? 0 : rnd() < .7 ? 1 : 2}));
+};
+resize(); addEventListener('resize', resize);
+
+let PX = 0, PY = 0, PZ = 0;
+const TILT = 0.18, D = 5, cT = Math.cos(TILT), sT = Math.sin(TILT);
+const project = (x, y, z, ca, sa) => {
+  const xr = x * ca + z * sa, zr = -x * sa + z * ca, yy = y - view.yc;
+  const Y = yy * cT + zr * sT, Z = zr * cT - yy * sT, f = D / (D + Z);
+  PX = view.cx + xr * view.S * f; PY = view.cy - Y * view.S * f; PZ = Z;
+};
+const plot = (px, py, z, chr, col) => {
+  const c = px / cw | 0, r = py / ch | 0;
+  if (c < 0 || r < 0 || c >= cols || r >= rows) return;
+  const i = r * cols + c;
+  if (z < zbuf[i]) { zbuf[i] = z; cchr[i] = chr; ccol[i] = col; }
+};
+const shade = (p, ca, sa) => {
+  if (p.flat) return p.flat - 1;
+  if (p.top) return 6;
+  const nz = -p.nx * sa + p.nz * ca, nx = p.nx * ca + p.nz * sa;
+  const l = Math.round((0.3 + 0.65 * Math.max(0, -nz * 0.7 - nx * 0.4 + 0.2)) * 8 + (p.j || 0));
+  return l < 0 ? 0 : l > 8 ? 8 : l;
+};
+const plotShaded = (p, x, y, z, ca, sa) => { project(x, y, z, ca, sa), l = p.e ? Math.min(8, shade(p, ca, sa) + 3) : shade(p, ca, sa); const px = PX, py = PY, Z = PZ; plot(px, py, Z, RAMP[l], p.pal[l]); };
+
+/* ================= HẠT: PHÁO HOA, SAO BĂNG ================= */
+let parts = [], rockets = [];
+const explode = (x, y, n = 80, cols2) => {
+  const c1 = FWC[rnd() * FWC.length | 0], c2 = FWC[rnd() * FWC.length | 0];
+  for (let i = 0; i < n; i++) { const a = TAU * i / n + rnd() * .1, v = (90 + rnd() * 150) * (rnd() < .5 ? 1 : .6);
+    parts.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, dec: .5 + rnd() * .35, g: 90, col: cols2 ? cols2[i % cols2.length] : (i % 3 ? c1 : c2)}); }
+};
+const launch = (x) => rockets.push({x: x ?? W * (.15 + rnd() * .7), y: H, vy: -(H * .9 + rnd() * H * .3), ty: H * (.1 + rnd() * .22)});
+const meteor = () => { const x = W * (.4 + rnd() * .6), y = rnd() * H * .25;
+  for (let i = 0; i < 18; i++) parts.push({x: x + i * 9, y: y - i * 4.5, vx: -520, vy: 260, life: 1 - i / 22, dec: .9, g: 0, col: i < 2 ? '#ffffff' : '#ffe7a3'}); };
+const stepParts = dt => {
+  for (const r of rockets) {
+    r.y += r.vy * dt; r.vy *= .985;
+    parts.push({x: r.x + (rnd() - .5) * 3, y: r.y, vx: 0, vy: 30, life: .5, dec: 1.8, g: 0, col: '#c9a25a', ch: '.'});
+    if (r.y <= r.ty) { r.done = 1; explode(r.x, r.y); chime(1); }
+  }
+  rockets = rockets.filter(r => !r.done);
+  for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.vx *= .985; p.vy *= .985; p.life -= p.dec * dt; }
+  parts = parts.filter(p => p.life > 0);
+};
+const drawParts = () => {
+  for (const p of parts) {
+    const c = Math.round(p.x / cw), r = Math.round(p.y / ch);
+    g.globalAlpha = Math.min(1, p.life * 1.4); g.fillStyle = p.col;
+    g.fillText(p.ch || (p.life > .7 ? '@' : p.life > .45 ? '*' : p.life > .2 ? '+' : '.'), c * cw, r * ch);
+  }
+  for (const r of rockets) { g.globalAlpha = 1; g.fillStyle = '#fff'; g.fillText('*', Math.round(r.x / cw) * cw, Math.round(r.y / ch) * ch); }
+  g.globalAlpha = 1;
+};
+
+/* ================= VÒNG LẶP ================= */
+let phase = 'gift', openAt = 0, start = 0, last = performance.now(), ang = 0, dragging = false, moved = false, lastX = 0, downX = 0, downY = 0, userSpin = 0;
+let nextFW = 0, nextMeteor = 0, typed = false;
+const hint = $('#hint');
+const T0 = performance.now();
+
+const drawSnow = (dt, T) => {
+  for (const f of flakes) {
+    f.y += f.v * dt; f.x += Math.sin(T * 0.8 + f.d) * 8 * dt;
+    if (f.y > H) { f.y = -ch; f.x = rnd() * W; }
+    const c = f.x / cw | 0, r = f.y / ch | 0, i = r * cols + c;
+    if (c >= 0 && c < cols && r >= 0 && r < rows && zbuf[i] === Infinity) { g.fillStyle = f.k === 2 ? '#ffffff' : f.k ? '#c9d6dc' : '#6d7c84'; g.fillText(f.k === 2 ? '*' : f.k ? '+' : '.', c * cw, r * ch); }
+  }
+};
+/* ông già Noel & tuần lộc bay ngang trời (vẽ phía sau mọi thứ) */
+const SANTA = [
+  "                                    *   ",
+  " Y        Y        Y               /#\\  ",
+  "•@)___   <@)___   <@)___   ~~~~~  (o.o) ",
+  "  /\\ /\\     /\\ /\\     /\\ /\\     \\=[%%%]=/",
+  "                               \\_______/ ",
+];
+const LEGS2 = "  |\\ |\\     |\\ |\\     |\\ |\\     \\=[%%%]=/";
+const SC = 31;
+const santaCol = (ch2, r, c) => {
+  if (ch2 === '•') return '#ff4d5e';
+  if (ch2 === '~') return '#ffd36b';
+  if (c < SC - 4) return ch2 === 'Y' ? '#d9a877' : '#a8703f';
+  if (ch2 === '*') return '#ffffff';
+  if (r === 1) return ch2 === '#' ? '#ff4d5e' : '#e8eef0';
+  if (r === 2) return ch2 === 'o' || ch2 === '.' ? '#ffd9b8' : '#f3f3f3';
+  if (r === 3) return ch2 === '%' ? '#c8a46a' : '#ff4d5e';
+  return '#ffd36b';
+};
+let santa = null, santaNext = performance.now() + 2500;
+const drawSanta = now => {
+  if (!santa && now > santaNext && !reduce) santa = {t0: now, dir: rnd() < .5 ? -1 : 1, y: H * (side ? .1 + rnd() * .12 : .05 + rnd() * .08)};
+  if (!santa) return;
+  const k = (now - santa.t0) / 11000, len = SANTA[0].length * cw;
+  if (k > 1) { santa = null; santaNext = now + 9000 + rnd() * 6000; return; }
+  const x = santa.dir < 0 ? W + 20 - k * (W + len + 40) : -len - 20 + k * (W + len + 40);
+  const y = santa.y + Math.sin(k * 9) * ch * 1.2, c0 = Math.round(x / cw), r0 = Math.round(y / ch), legs = (now / 180 | 0) % 2;
+  for (let r = 0; r < SANTA.length; r++) {
+    const line = r === 3 && legs ? LEGS2 : SANTA[r];
+    for (let j = 0; j < line.length; j++) {
+      const ch2 = santa.dir < 0 ? line[j] : line[line.length - 1 - j];
+      if (ch2 === ' ') continue;
+      const c = c0 + j, rr = r0 + r; if (c < 0 || c >= cols || rr < 0 || rr >= rows) continue;
+      const i = rr * cols + c; if (zbuf[i] !== Infinity) continue;
+      const jj = santa.dir < 0 ? j : line.length - 1 - j;
+      let out = ch2; if (santa.dir > 0) out = ({'/': '\\', '\\': '/', '(': ')', ')': '(', '<': '>', '[': ']', ']': '['})[ch2] || ch2;
+      zbuf[i] = 1e5; cchr[i] = out; ccol[i] = santaCol(ch2, r, jj);
+    }
+  }
+  if (rnd() < .6) { const tx = santa.dir < 0 ? x + len : x; parts.push({x: tx + (rnd() - .5) * 10, y: y + ch * (2 + rnd() * 2), vx: santa.dir * -10, vy: 8 + rnd() * 10, life: .9, dec: .8, g: 0, col: rnd() < .5 ? '#ffd36b' : '#fff3c4'}); }
+};
+const buckets = new Map();
+const flushCells = () => {
+  for (const b of buckets.values()) b.length = 0;
+  const n = cols * rows;
+  for (let i = 0; i < n; i++) { if (zbuf[i] === Infinity) continue; let b = buckets.get(ccol[i]); if (!b) buckets.set(ccol[i], b = []); b.push(i); }
+  for (const [col, b] of buckets) { if (!b.length) continue; g.fillStyle = col; for (const i of b) g.fillText(cchr[i], (i % cols) * cw, (i / cols | 0) * ch); }
+};
+const glow = (x, y, rad, rgb, a) => { const rg = g.createRadialGradient(x, y, 0, x, y, rad); rg.addColorStop(0, `rgba(${rgb},${a})`); rg.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = rg; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
+
+let hover = false, pressing = false, zoomK = 1, wiggle = 0;
+const giftHit = (x, y) => ((x - view.cx) / (view.S * .8)) ** 2 + ((y - (view.cy - view.S * .12)) / (view.S * .75)) ** 2 < 1;
+const frameGift = (now, dt) => {
+  const t = (now - T0) / 1000, k = phase === 'opening' ? (now - openAt) / 1000 : 0;
+  ang += dt * (0.55 + k * 6) + userSpin; userSpin *= .9;
+  zoomK += ((pressing ? .9 : hover ? 1.08 : 1) + k * .15 - zoomK) * Math.min(1, dt * 12);
+  const s = Math.min(W * .95, H * .78) * (W < 600 ? .42 : .36) * zoomK;
+  view.S = s; view.yc = .45; view.cx = W / 2; view.cy = H * .42 + (reduce ? 0 : Math.sin(t * 2) * 6);
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  wiggle *= Math.pow(.02, dt);
+  const hop = phase === 'gift' && !reduce ? Math.max(0, Math.sin(t * 5)) * (Math.sin(t * 1.3) > .75 ? .07 : 0) + Math.abs(Math.sin(t * 30)) * wiggle * .08 : 0;
+  g.clearRect(0, 0, W, H);
+  glow(view.cx, view.cy, s * 1.4, '255,70,90', .16 + .05 * Math.sin(t * 2) + (hover ? .06 : 0));
+  glow(view.cx, view.cy - s * .35, s * .9, '255,210,110', .13 + k * .6);
+  // vòng sóng sáng dưới đáy hộp
+  if (phase === 'gift') for (let i = 0; i < 3; i++) {
+    const f = (t * .45 + i / 3) % 1, r = .75 + f * 1.1, col = ['#ffe7a3', '#d9b25c', '#8f7432', '#4a3c1c'][f * 4 | 0];
+    for (let a = 0; a < TAU; a += .045) { project(Math.cos(a) * r, 0, Math.sin(a) * r, 1, 0); const px = PX, py = PY, Z = PZ; plot(px, py, Z + 50, f < .3 ? '*' : '·', col); }
+  }
+  for (const p of gift) {
+    let x = p.x, y = p.y, z = p.z;
+    if (p.lid) { y += hop + 3 * k * k; x += k * .6; z -= k * .3; }
+    else if (k > 0) { if (p.k < k / .9) continue; const e = 1 + 2.4 * k * k; x *= e; z *= e; y = .3 + (y - .3) * e; }
+    if (k > 0 && p.k < k * 1.2) { project(x, y, z, ca, sa); const px = PX, py = PY, Z = PZ; plot(px, py, Z, '*', rnd() < .5 ? '#fff3c4' : '#ffd36b'); continue; }
+    plotShaded(p, x, y, z, ca, sa);
+  }
+  for (let i = 0; i < 30; i++) {
+    const a = t * 1.1 + i * TAU / 30, rr = 1.0 + .1 * Math.sin(t * 2 + i), yy = .4 + .35 * Math.sin(a * 2 + t);
+    project(Math.cos(a) * rr, yy, Math.sin(a) * rr, 1, 0); const px = PX, py = PY, Z = PZ;
+    const b = .5 + .5 * Math.sin(t * 6 + i * 1.7);
+    plot(px, py, Z, b > .7 ? '*' : b > .35 ? '+' : '.', b > .7 ? '#fff3c4' : '#ffd36b');
+  }
+  drawSanta(now); drawSnow(dt, t); flushCells(); drawParts();
+  hint.style.top = (H * .42 + s * .62 + ch * 2) + 'px';
+  if (phase === 'opening' && k > 1.05) { phase = 'tree'; start = now; nextFW = 15.3; nextMeteor = 8; $('#bar').classList.add('show'); }
+};
+
+const frameTree = (now, dt) => {
+  const T = reduce ? 30 : (now - start) / 1000;
+  if (!dragging) ang += dt * (0.5 + 1.4 * Math.max(0, 1 - T / 7)) + userSpin; userSpin *= .92;
+  view.S = S0 * (reduce ? 1 : 0.78 + 0.22 * eOut(T / 7.5)); view.yc = 1; view.cx = treeX; view.cy = baseY - view.S;
+  zbuf.fill(Infinity);
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  for (const p of pts) {
+    const age = T - p.t0; if (age < 0) continue;
+    let x = p.x, y = p.y, z = p.z;
+    if (p.fly) {
+      const e = age >= 1.1 ? 1 : eOut(age / 1.1), aa = p.a + (1 - e) * (3.5 + p.sp), rr = p.r + (1 - e) * (1.8 + p.sp * .4);
+      x = Math.cos(aa) * rr; z = Math.sin(aa) * rr; y = p.y + (1 - e) * p.dy0;
+      if (e < 1) { project(x, y, z, ca, sa); const px = PX, py = PY, Z = PZ; plot(px, py, Z, e < .6 ? '·' : '*', e < .6 ? '#8f7c4c' : '#ffe9a8'); continue; }
+      if (age < 1.3) { project(x, y, z, ca, sa); const px = PX, py = PY, Z = PZ; plot(px, py, Z, '%', '#eafff0'); continue; }
+    }
+    if (p.pop) { const s = eBack(age / 0.45); x += p.dx * s; y += p.dy * s; z += p.dz * s; if (age < .18) { project(x, y, z, ca, sa); const px = PX, py = PY, Z = PZ; plot(px, py, Z, '@', '#ffffff'); continue; } }
+    if (p.comet && age < .6) { project(x, y, z, ca, sa); const px = PX, py = PY, Z = PZ; plot(px, py, Z, age < .1 ? '@' : '*', age < .1 ? '#ffffff' : '#fff1b8'); continue; }
+    plotShaded(p, x, y, z, ca, sa);
+  }
+  let lit = 0;
+  for (const L of lights) {
+    if (T < L.t0) continue; lit++;
+    project(L.x, L.y, L.z, ca, sa); const px = PX, py = PY, Z = PZ;
+    const wave = Math.max(0, Math.cos(L.y * 3.2 - T * 3)) ** 6, b = .45 * (.5 + .5 * Math.sin(T * L.sp + L.ph)) + .75 * wave;
+    plot(px, py, Z - .01, b > .6 ? '@' : b > .3 ? 'o' : '.', b > .3 ? L.c : '#6b5a3a');
+  }
+  project(0, Y1 + 0.07, 0, ca, sa); const top = [PX, PY];
+  g.clearRect(0, 0, W, H);
+  if (T > 12) glow(top[0], top[1], ch * 10, '255,214,110', .38 * Math.min(1, (T - 12) / .6) * (.75 + .25 * Math.sin(T * 3)));
+  drawSanta(now); drawSnow(dt, T); flushCells();
+  // ngôi sao
+  if (T > 12) {
+    const k = T - 12, R = ch * 2.4 * eBack(k / 0.7), Ri = R * 0.45, [sx, sy] = top;
+    if (k < 1.8) { const len = ch * 8 * Math.sin(Math.min(k / 1.8, 1) * Math.PI); g.fillStyle = '#fff3c4';
+      for (let j = 0; j < 8; j++) { const a = j * TAU / 8 + k * .3, chs = '-\\|/'[Math.round(a / (Math.PI / 4)) % 4];
+        for (let s = R + ch; s < R + len; s += ch * .8) g.fillText(chs, Math.round((sx + Math.cos(a) * s) / cw) * cw, Math.round((sy - Math.sin(a) * s) / ch) * ch); } }
+    if (k < 1.6) { const rad = eOut(k / 1.6) * Math.max(W, H) * .75; g.globalAlpha = 1 - k / 1.6; g.fillStyle = '#ffd36b';
+      for (let a = 0; a < TAU; a += Math.max(.015, cw * 1.6 / Math.max(rad, 1))) g.fillText(a * 7 % 1 < .5 ? '*' : '·', Math.round((sx + Math.cos(a) * rad) / cw) * cw, Math.round((sy + Math.sin(a) * rad * .8) / ch) * ch);
+      g.globalAlpha = 1; }
+    const vx = [], vy = [];
+    for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + j * Math.PI / 5, rr = j % 2 ? Ri : R; vx.push(sx + Math.cos(a) * rr); vy.push(sy + Math.sin(a) * rr); }
+    for (let r = Math.floor((sy - R) / ch); r <= (sy + R) / ch; r++) for (let c = Math.floor((sx - R) / cw); c <= (sx + R) / cw; c++) {
+      const px = (c + .5) * cw, py = (r + .5) * ch; let inside = false;
+      for (let a = 0, b = 9; a < 10; b = a++) if ((vy[a] > py) !== (vy[b] > py) && px < (vx[b] - vx[a]) * (py - vy[a]) / (vy[b] - vy[a]) + vx[a]) inside = !inside;
+      if (!inside) continue;
+      const d = Math.hypot(px - sx, py - sy) / (R || 1);
+      g.fillStyle = d < .35 ? '#fffbe6' : '#ffd36b'; g.fillText(d < .35 ? '@' : '*', c * cw, r * ch);
+    }
+  }
+  // chữ giải mã
+  if (T > 13.4) {
+    const txt = TITLE.split('').join(' '), r = Math.round((baseY + 0.62 * S0) / ch), c0 = Math.round(treeX / cw - txt.length / 2);
+    const tc = ['#ff4d5e', '#ffd36b', '#5fd58a'], sweep = ((T - 14.5) * 22) % (txt.length + 40);
+    for (let i = 0; i < txt.length; i++) {
+      if (txt[i] === ' ') continue;
+      const lock = 14 + i * 0.05;
+      if (T < lock - 0.6) continue;
+      if (T < lock) { g.fillStyle = '#cfe8d8'; g.fillText('#%@*+=&$?'[rnd() * 9 | 0], (c0 + i) * cw, r * ch); continue; }
+      g.fillStyle = Math.abs(i - sweep) < 1.5 ? '#ffffff' : tc[(Math.floor(i / 2) + Math.floor(T * 1.5)) % 3];
+      g.fillText(txt[i], (c0 + i) * cw, r * ch);
+    }
+  }
+  // pháo hoa & sao băng
+  if (!reduce) {
+    if (T > nextFW) { launch(); nextFW += nextFW < 17 ? .6 : 2 + rnd() * 2.2; }
+    if (T > nextMeteor) { meteor(); nextMeteor = T + 4 + rnd() * 4; }
+  }
+  drawParts();
+  if (T > 15.5 && !typed) { typeNote(); $('#tip').classList.add('show'); }
+  return T;
+};
+
+const frame = now => {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  stepParts(dt);
+  if (phase === 'tree') frameTree(now, dt); else { zbuf.fill(Infinity); frameGift(now, dt); }
+  requestAnimationFrame(frame);
+};
+
+/* ================= LỜI CHÚC ================= */
+let typer;
+const typeNote = () => {
+  typed = true; clearTimeout(typer);
+  const note = $('#note'), m = $('#msg'), fr = $('#from');
+  note.classList.add('show'); $('#to').textContent = TO; fr.textContent = FROM; fr.classList.remove('show');
+  if (reduce) { m.textContent = MSG; fr.classList.add('show'); return; }
+  let i = 0;
+  const tick = () => { m.textContent = MSG.slice(0, i); const c = document.createElement('span'); c.className = 'cur'; m.append(c);
+    if (i++ < MSG.length) typer = setTimeout(tick, MSG[i - 1] === '\n' ? 350 : 32); else { c.remove(); fr.classList.add('show'); } };
+  tick();
+};
+
+/* ================= ÂM THANH ================= */
+let ac;
+const audio = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) { ac = null; } return ac; };
+const tone = (f, at, dur, vol, type = 'triangle') => { const o = ac.createOscillator(), gn = ac.createGain(); o.type = type; o.frequency.value = f; o.connect(gn); gn.connect(ac.destination);
+  gn.gain.setValueAtTime(0, at); gn.gain.linearRampToValueAtTime(vol, at + .02); gn.gain.exponentialRampToValueAtTime(.001, at + dur); o.start(at); o.stop(at + dur + .05); };
+const chime = small => { if (!ac || !playing) return; const at = ac.currentTime;
+  (small ? [1568, 2093] : [784, 988, 1175, 1568, 1976, 2349]).forEach((f, i) => tone(f, at + i * .06, .6, small ? .03 : .08, 'sine')); };
+const F = {C: 523.25, D: 587.33, E: 659.25, F: 698.46, G: 783.99};
+const song = 'E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2 E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 G1 G1 F1 D1 C4'.split(' ').map(s => [F[s[0]], parseFloat(s.slice(1))]);
+let playing = false, timer;
+const playSong = () => { const beat = .3; let at = ac.currentTime + .05;
+  for (const [f, d] of song) { tone(f, at, d * beat * .95, .14); tone(f / 2, at, d * beat * .9, .05, 'sine'); at += d * beat; }
+  timer = setTimeout(() => { if (playing) playSong(); }, (at - ac.currentTime + .6) * 1000); };
+const music = on => {
+  if (on && audio()) { if (!playing) { playing = true; playSong(); } }
+  else { playing = false; clearTimeout(timer); ac && ac.suspend(); }
+  $('#music').textContent = playing ? '❚❚ nhạc' : '♪ nhạc'; $('#music').setAttribute('aria-pressed', playing);
+};
+$('#music').addEventListener('click', () => { if (!playing && ac) ac.resume(); music(!playing); });
+
+/* ================= TƯƠNG TÁC ================= */
+const openGift = () => {
+  if (phase !== 'gift') return;
+  hint.classList.add('gone'); hover = pressing = false; cv.style.cursor = ''; music(true); chime(0);
+  if (reduce) { phase = 'tree'; start = performance.now(); $('#bar').classList.add('show'); return; }
+  phase = 'opening'; openAt = performance.now();
+  setTimeout(() => { explode(W / 2, view.cy - view.S * .4, 140, ['#ffd36b', '#fff3c4', '#ff4d5e', '#ffffff']); }, 250);
+  setTimeout(() => { const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }, 650);
+};
+$('#kb').addEventListener('click', () => { $('#kb').remove(); openGift(); });
+cv.addEventListener('pointerdown', e => { if (phase === 'gift' && giftHit(e.clientX, e.clientY)) pressing = true; dragging = true; moved = false; lastX = downX = e.clientX; downY = e.clientY; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (phase === 'gift') { hover = giftHit(e.clientX, e.clientY); cv.style.cursor = hover ? 'pointer' : 'grab'; } if (!dragging) return; if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) moved = true;
+  if (moved) { const d = (e.clientX - lastX) / 120; ang += d; userSpin = d * .5; } lastX = e.clientX; });
+const up = e => { if (!dragging) return; dragging = false;
+  pressing = false; if (!moved) { if (phase === 'gift') { if (giftHit(e.clientX, e.clientY)) openGift(); else { explode(e.clientX, e.clientY, 24, ['#ffd36b', '#fff3c4']); wiggle = 1; } } else if (phase === 'tree') { explode(e.clientX, e.clientY, 70); chime(1); } } };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', () => { dragging = pressing = false; });
+$('#replay').addEventListener('click', () => { start = performance.now(); typed = false; clearTimeout(typer); parts = []; rockets = []; nextFW = 15.3; nextMeteor = 8;
+  $('#note').classList.remove('show'); $('#msg').textContent = ''; });
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
